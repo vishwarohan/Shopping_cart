@@ -1,5 +1,6 @@
 package com.ecom.controller;
 
+import com.ecom.config.CustomUser;
 import com.ecom.model.UserDtls;
 import com.ecom.service.CartService;
 import com.ecom.service.CategoryService;
@@ -19,14 +20,21 @@ public class GlobalControllerAdvice {
     @Autowired private CategoryService categoryService;
 
     @ModelAttribute
-    public void addGlobalAttributes(@AuthenticationPrincipal UserDetails currentUser, Model m) {
+    public void addGlobalAttributes(@AuthenticationPrincipal Object currentUser, Model m) {
         if (currentUser != null) {
-            // Retrieve User object. Consider caching this in the service layer.
-            UserDtls user = userService.getUserByEmail(currentUser.getUsername());
-            m.addAttribute("user", user);
-            m.addAttribute("countCart", cartService.getCountCart(user.getId()));
+            UserDtls user = null;
+            if (currentUser instanceof CustomUser) {
+                user = ((CustomUser) currentUser).getUser();
+            } else if (currentUser instanceof UserDetails) {
+                // fallback to the username-based lookup
+                user = userService.getUserByEmail(((UserDetails) currentUser).getUsername());
+            }
+
+            if (user != null) {
+                m.addAttribute("user", user);
+                m.addAttribute("countCart", cartService.getCountCart(user.getId()));
+            }
         }
-        // categories should be cached in categoryService for 2026 performance
         m.addAttribute("categorys", categoryService.getAllActiveCategory());
     }
 }

@@ -54,4 +54,8 @@ public class CustomUser implements UserDetails {
 		return user.getIsEnable();
 	}
 
+	public UserDtls getUser() {
+		return this.user;
+	}
+
 }
