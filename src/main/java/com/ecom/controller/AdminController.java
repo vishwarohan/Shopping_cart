@@ -1,17 +1,8 @@
 package com.ecom.controller;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
-import java.security.Principal;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.Page;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Controller;
@@ -29,7 +20,6 @@ import com.ecom.model.Category;
 import com.ecom.model.Product;
 import com.ecom.model.ProductOrder;
 import com.ecom.model.UserDtls;
-import com.ecom.service.CartService;
 import com.ecom.service.CategoryService;
 import com.ecom.service.FileService;
 import com.ecom.service.OrderService;
@@ -55,9 +45,6 @@ public class AdminController {
 	private UserService userService;
 
 	@Autowired
-	private CartService cartService;
-
-	@Autowired
 	private OrderService orderService;
 
 	@Autowired
@@ -68,20 +55,6 @@ public class AdminController {
 
 	@Autowired
 	private FileService fileService;
-
-	@ModelAttribute
-	public void getUserDetails(Principal p, Model m) {
-		if (p != null) {
-			String email = p.getName();
-			UserDtls userDtls = userService.getUserByEmail(email);
-			m.addAttribute("user", userDtls);
-			Integer countCart = cartService.getCountCart(userDtls.getId());
-			m.addAttribute("countCart", countCart);
-		}
-
-		List<Category> allActiveCategory = categoryService.getAllActiveCategory();
-		m.addAttribute("categorys", allActiveCategory);
-	}
 
 	@GetMapping("/")
 	public String index() {
@@ -97,8 +70,7 @@ public class AdminController {
 
 	@GetMapping("/category")
 	public String category(Model m, @RequestParam(name = "pageNo", defaultValue = "0") Integer pageNo,
-			@RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize) {
-		// m.addAttribute("categorys", categoryService.getAllCategory());
+				@RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize) {
 		Page<Category> page = categoryService.getAllCategorPagination(pageNo, pageSize);
 		List<Category> categorys = page.getContent();
 		m.addAttribute("categorys", categorys);
@@ -115,9 +87,8 @@ public class AdminController {
 
 	@PostMapping("/saveCategory")
 	public String saveCategory(@ModelAttribute Category category, @RequestParam("file") MultipartFile file,
-			HttpSession session) throws IOException {
+				HttpSession session) {
 
-		// String imageName = file != null ? file.getOriginalFilename() : "default.jpg";
 		String imageUrl = commonUtil.getImageUrl(file, BucketType.CATEGORY.getId());
 		category.setImageName(imageUrl);
 
@@ -132,15 +103,6 @@ public class AdminController {
 			if (ObjectUtils.isEmpty(saveCategory)) {
 				session.setAttribute("errorMsg", "Not saved ! internal server error");
 			} else {
-
-//				File saveFile = new ClassPathResource("static/img").getFile();
-//
-//				Path path = Paths.get(saveFile.getAbsolutePath() + File.separator + "category_img" + File.separator
-//						+ file.getOriginalFilename());
-//
-//				// System.out.println(path);
-//				Files.copy(file.getInputStream(), path, StandardCopyOption.REPLACE_EXISTING);
-
 				fileService.uploadFileS3(file, 1);
 				session.setAttribute("succMsg", "Saved successfully");
 			}
@@ -170,15 +132,12 @@ public class AdminController {
 
 	@PostMapping("/updateCategory")
 	public String updateCategory(@ModelAttribute Category category, @RequestParam("file") MultipartFile file,
-			HttpSession session) throws IOException {
+				HttpSession session) {
 
 		Category oldCategory = categoryService.getCategoryById(category.getId());
-		// String imageName = file.isEmpty() ? oldCategory.getImageName() :
-		// file.getOriginalFilename();
 		String imageUrl = commonUtil.getImageUrl(file, BucketType.CATEGORY.getId());
 
 		if (!ObjectUtils.isEmpty(category)) {
-
 			oldCategory.setName(category.getName());
 			oldCategory.setIsActive(category.getIsActive());
 			oldCategory.setImageName(imageUrl);
@@ -189,14 +148,6 @@ public class AdminController {
 		if (!ObjectUtils.isEmpty(updateCategory)) {
 
 			if (!file.isEmpty()) {
-//				File saveFile = new ClassPathResource("static/img").getFile();
-//
-//				Path path = Paths.get(saveFile.getAbsolutePath() + File.separator + "category_img" + File.separator
-//						+ file.getOriginalFilename());
-//
-//				// System.out.println(path);
-//				Files.copy(file.getInputStream(), path, StandardCopyOption.REPLACE_EXISTING);
-
 				fileService.uploadFileS3(file, 1);
 			}
 
@@ -210,10 +161,7 @@ public class AdminController {
 
 	@PostMapping("/saveProduct")
 	public String saveProduct(@ModelAttribute Product product, @RequestParam("file") MultipartFile image,
-			HttpSession session) throws IOException {
-
-		// String imageName = image.isEmpty() ? "default.jpg" :
-		// image.getOriginalFilename();
+				HttpSession session) {
 		String imageUrl = commonUtil.getImageUrl(image, BucketType.PRODUCT.getId());
 
 		product.setImage(imageUrl);
@@ -222,17 +170,7 @@ public class AdminController {
 		Product saveProduct = productService.saveProduct(product);
 
 		if (!ObjectUtils.isEmpty(saveProduct)) {
-
-//			File saveFile = new ClassPathResource("static/img").getFile();
-//
-//			Path path = Paths.get(saveFile.getAbsolutePath() + File.separator + "product_img" + File.separator
-//					+ image.getOriginalFilename());
-//
-//			// System.out.println(path);
-//			Files.copy(image.getInputStream(), path, StandardCopyOption.REPLACE_EXISTING);
-
 			fileService.uploadFileS3(image, BucketType.PRODUCT.getId());
-
 			session.setAttribute("succMsg", "Product Saved Success");
 		} else {
 			session.setAttribute("errorMsg", "something wrong on server");
@@ -243,16 +181,8 @@ public class AdminController {
 
 	@GetMapping("/products")
 	public String loadViewProduct(Model m, @RequestParam(defaultValue = "") String ch,
-			@RequestParam(name = "pageNo", defaultValue = "0") Integer pageNo,
-			@RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize) {
-
-//		List<Product> products = null;
-//		if (ch != null && ch.length() > 0) {
-//			products = productService.searchProduct(ch);
-//		} else {
-//			products = productService.getAllProducts();
-//		}
-//		m.addAttribute("products", products);
+				@RequestParam(name = "pageNo", defaultValue = "0") Integer pageNo,
+				@RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize) {
 
 		Page<Product> page = null;
 		if (ch != null && ch.length() > 0) {
@@ -292,7 +222,7 @@ public class AdminController {
 
 	@PostMapping("/updateProduct")
 	public String updateProduct(@ModelAttribute Product product, @RequestParam("file") MultipartFile image,
-			HttpSession session, Model m) {
+				HttpSession session, Model m) {
 
 		if (product.getDiscount() < 0 || product.getDiscount() > 100) {
 			session.setAttribute("errorMsg", "invalid Discount");
@@ -322,7 +252,7 @@ public class AdminController {
 
 	@GetMapping("/updateSts")
 	public String updateUserAccountStatus(@RequestParam Boolean status, @RequestParam Integer id,
-			@RequestParam Integer type, HttpSession session) {
+				@RequestParam Integer type, HttpSession session) {
 		Boolean f = userService.updateAccountStatus(id, status);
 		if (f) {
 			session.setAttribute("succMsg", "Account Status Updated");
@@ -334,10 +264,7 @@ public class AdminController {
 
 	@GetMapping("/orders")
 	public String getAllOrders(Model m, @RequestParam(name = "pageNo", defaultValue = "0") Integer pageNo,
-			@RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize) {
-//		List<ProductOrder> allOrders = orderService.getAllOrders();
-//		m.addAttribute("orders", allOrders);
-//		m.addAttribute("srch", false);
+				@RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize) {
 
 		Page<ProductOrder> page = orderService.getAllOrdersPagination(pageNo, pageSize);
 		m.addAttribute("orders", page.getContent());
@@ -383,8 +310,8 @@ public class AdminController {
 
 	@GetMapping("/search-order")
 	public String searchProduct(@RequestParam String orderId, Model m, HttpSession session,
-			@RequestParam(name = "pageNo", defaultValue = "0") Integer pageNo,
-			@RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize) {
+				@RequestParam(name = "pageNo", defaultValue = "0") Integer pageNo,
+				@RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize) {
 
 		if (orderId != null && orderId.length() > 0) {
 
@@ -399,9 +326,6 @@ public class AdminController {
 
 			m.addAttribute("srch", true);
 		} else {
-//			List<ProductOrder> allOrders = orderService.getAllOrders();
-//			m.addAttribute("orders", allOrders);
-//			m.addAttribute("srch", false);
 
 			Page<ProductOrder> page = orderService.getAllOrdersPagination(pageNo, pageSize);
 			m.addAttribute("orders", page);
@@ -425,23 +349,14 @@ public class AdminController {
 	}
 
 	@PostMapping("/save-admin")
-	public String saveAdmin(@ModelAttribute UserDtls user, @RequestParam("img") MultipartFile file, HttpSession session)
-			throws IOException {
+	public String saveAdmin(@ModelAttribute UserDtls user, @RequestParam("img") MultipartFile file, HttpSession session) {
 
-		//String imageName = file.isEmpty() ? "default.jpg" : file.getOriginalFilename();
 		String imageUrl = commonUtil.getImageUrl(file, BucketType.CATEGORY.getId());
 		user.setProfileImage(imageUrl);
 		UserDtls saveUser = userService.saveAdmin(user);
 
 		if (!ObjectUtils.isEmpty(saveUser)) {
 			if (!file.isEmpty()) {
-//				File saveFile = new ClassPathResource("static/img").getFile();
-//
-//				Path path = Paths.get(saveFile.getAbsolutePath() + File.separator + "profile_img" + File.separator
-//						+ file.getOriginalFilename());
-//
-////				System.out.println(path);
-//				Files.copy(file.getInputStream(), path, StandardCopyOption.REPLACE_EXISTING);
 				fileService.uploadFileS3(file, BucketType.PROFILE.getId());
 			}
 			session.setAttribute("succMsg", "Register successfully");
@@ -458,8 +373,21 @@ public class AdminController {
 	}
 
 	@PostMapping("/update-profile")
-	public String updateProfile(@ModelAttribute UserDtls user, @RequestParam MultipartFile img, HttpSession session) {
-		UserDtls updateUserProfile = userService.updateUserProfile(user, img);
+	public String updateProfile(@ModelAttribute("user") UserDtls authUser,
+				@ModelAttribute UserDtls formUser,
+				@RequestParam MultipartFile img, HttpSession session) {
+
+		// Merge only allowed, non-sensitive fields from the submitted form into the authenticated user
+		if (formUser != null && authUser != null) {
+			authUser.setName(formUser.getName());
+			authUser.setMobileNumber(formUser.getMobileNumber());
+			authUser.setAddress(formUser.getAddress());
+			authUser.setCity(formUser.getCity());
+			authUser.setState(formUser.getState());
+			authUser.setPincode(formUser.getPincode());
+		}
+
+		UserDtls updateUserProfile = userService.updateUserProfile(authUser, img);
 		if (ObjectUtils.isEmpty(updateUserProfile)) {
 			session.setAttribute("errorMsg", "Profile not updated");
 		} else {
@@ -469,23 +397,26 @@ public class AdminController {
 	}
 
 	@PostMapping("/change-password")
-	public String changePassword(@RequestParam String newPassword, @RequestParam String currentPassword, Principal p,
-			HttpSession session) {
-		UserDtls loggedInUserDetails = commonUtil.getLoggedInUserDetails(p);
+	public String changePassword(@RequestParam String newPassword, @RequestParam String currentPassword,
+				@ModelAttribute("user") UserDtls user, HttpSession session) {
 
-		boolean matches = passwordEncoder.matches(currentPassword, loggedInUserDetails.getPassword());
+		if (user != null) {
+			boolean matches = passwordEncoder.matches(currentPassword, user.getPassword());
 
-		if (matches) {
-			String encodePassword = passwordEncoder.encode(newPassword);
-			loggedInUserDetails.setPassword(encodePassword);
-			UserDtls updateUser = userService.updateUser(loggedInUserDetails);
-			if (ObjectUtils.isEmpty(updateUser)) {
-				session.setAttribute("errorMsg", "Password not updated !! Error in server");
+			if (matches) {
+				String encodePassword = passwordEncoder.encode(newPassword);
+				user.setPassword(encodePassword);
+				UserDtls updateUser = userService.updateUser(user);
+				if (ObjectUtils.isEmpty(updateUser)) {
+					session.setAttribute("errorMsg", "Password not updated !! Error in server");
+				} else {
+					session.setAttribute("succMsg", "Password Updated sucessfully");
+				}
 			} else {
-				session.setAttribute("succMsg", "Password Updated sucessfully");
+				session.setAttribute("errorMsg", "Current Password incorrect");
 			}
 		} else {
-			session.setAttribute("errorMsg", "Current Password incorrect");
+			session.setAttribute("errorMsg", "User not found");
 		}
 
 		return "redirect:/admin/profile";

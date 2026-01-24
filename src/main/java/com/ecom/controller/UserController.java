@@ -1,6 +1,5 @@
 package com.ecom.controller;
 
-import java.security.Principal;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,7 +19,6 @@ import com.ecom.model.Category;
 import com.ecom.model.OrderRequest;
 import com.ecom.model.ProductOrder;
 import com.ecom.model.UserDtls;
-import com.ecom.repository.UserRepository;
 import com.ecom.service.CartService;
 import com.ecom.service.CategoryService;
 import com.ecom.service.OrderService;
@@ -56,22 +54,12 @@ public class UserController {
 		return "user/home";
 	}
 
-	@ModelAttribute
-	public void getUserDetails(Principal p, Model m) {
-		if (p != null) {
-			String email = p.getName();
-			UserDtls userDtls = userService.getUserByEmail(email);
-			m.addAttribute("user", userDtls);
-			Integer countCart = cartService.getCountCart(userDtls.getId());
-			m.addAttribute("countCart", countCart);
-		}
-
-		List<Category> allActiveCategory = categoryService.getAllActiveCategory();
-		m.addAttribute("categorys", allActiveCategory);
-	}
-
 	@GetMapping("/addCart")
-	public String addToCart(@RequestParam Integer pid, @RequestParam Integer uid, HttpSession session) {
+	public String addToCart(@RequestParam Integer pid, @ModelAttribute("user") UserDtls user, HttpSession session) {
+		if (user == null) {
+			return "redirect:/signin";
+		}
+		Integer uid = user.getId();
 		Cart saveCart = cartService.saveCart(pid, uid);
 
 		if (ObjectUtils.isEmpty(saveCart)) {
@@ -83,36 +71,28 @@ public class UserController {
 	}
 
 	@GetMapping("/cart")
-	public String loadCartPage(Principal p, Model m) {
-
-		UserDtls user = getLoggedInUserDetails(p);
+	public String loadCartPage(@ModelAttribute("user") UserDtls user, Model m) {
+		if (user == null) {
+			return "redirect:/signin";
+		}
 		List<Cart> carts = cartService.getCartsByUser(user.getId());
 		m.addAttribute("carts", carts);
-		if (carts.size() > 0) {
+		if (!carts.isEmpty()) {
 			Double totalOrderPrice = carts.get(carts.size() - 1).getTotalOrderPrice();
 			m.addAttribute("totalOrderPrice", totalOrderPrice);
 		}
 		return "/user/cart";
 	}
 
-	@GetMapping("/cartQuantityUpdate")
-	public String updateCartQuantity(@RequestParam String sy, @RequestParam Integer cid) {
-		cartService.updateQuantity(sy, cid);
-		return "redirect:/user/cart";
-	}
-
-	private UserDtls getLoggedInUserDetails(Principal p) {
-		String email = p.getName();
-		UserDtls userDtls = userService.getUserByEmail(email);
-		return userDtls;
-	}
 
 	@GetMapping("/orders")
-	public String orderPage(Principal p, Model m) {
-		UserDtls user = getLoggedInUserDetails(p);
+	public String orderPage(@ModelAttribute("user") UserDtls user, Model m) {
+		if (user == null) {
+			return "redirect:/signin";
+		}
 		List<Cart> carts = cartService.getCartsByUser(user.getId());
 		m.addAttribute("carts", carts);
-		if (carts.size() > 0) {
+		if (!carts.isEmpty()) {
 			Double orderPrice = carts.get(carts.size() - 1).getTotalOrderPrice();
 			Double totalOrderPrice = carts.get(carts.size() - 1).getTotalOrderPrice() + 250 + 100;
 			m.addAttribute("orderPrice", orderPrice);
@@ -121,10 +101,17 @@ public class UserController {
 		return "/user/order";
 	}
 
+	@GetMapping("/cartQuantityUpdate")
+	public String updateCartQuantity(@RequestParam String sy, @RequestParam Integer cid) {
+		cartService.updateQuantity(sy, cid);
+		return "redirect:/user/cart";
+	}
+
 	@PostMapping("/save-order")
-	public String saveOrder(@ModelAttribute OrderRequest request, Principal p) throws Exception {
-		// System.out.println(request);
-		UserDtls user = getLoggedInUserDetails(p);
+	public String saveOrder(@ModelAttribute OrderRequest request, @ModelAttribute("user") UserDtls user) throws Exception {
+		if (user == null) {
+			return "redirect:/signin";
+		}
 		orderService.saveOrder(user.getId(), request);
 
 		return "redirect:/user/success";
@@ -136,12 +123,15 @@ public class UserController {
 	}
 
 	@GetMapping("/user-orders")
-	public String myOrder(Model m, Principal p) {
-		UserDtls loginUser = getLoggedInUserDetails(p);
-		List<ProductOrder> orders = orderService.getOrdersByUser(loginUser.getId());
+	public String myOrder(Model m, @ModelAttribute("user") UserDtls user) {
+		if (user == null) {
+			return "redirect:/signin";
+		}
+		List<ProductOrder> orders = orderService.getOrdersByUser(user.getId());
 		m.addAttribute("orders", orders);
 		return "/user/my_orders";
 	}
+
 
 	@GetMapping("/update-status")
 	public String updateOrderStatus(@RequestParam Integer id, @RequestParam Integer st, HttpSession session) {
@@ -177,8 +167,22 @@ public class UserController {
 	}
 
 	@PostMapping("/update-profile")
-	public String updateProfile(@ModelAttribute UserDtls user, @RequestParam MultipartFile img, HttpSession session) {
-		UserDtls updateUserProfile = userService.updateUserProfile(user, img);
+	public String updateProfile(@ModelAttribute("user") UserDtls authUser, @ModelAttribute UserDtls formUser,
+			@RequestParam MultipartFile img, HttpSession session) {
+		if (authUser == null) {
+			return "redirect:/signin";
+		}
+		// Merge allowed fields
+		if (formUser != null) {
+			authUser.setName(formUser.getName());
+			authUser.setMobileNumber(formUser.getMobileNumber());
+			authUser.setAddress(formUser.getAddress());
+			authUser.setCity(formUser.getCity());
+			authUser.setState(formUser.getState());
+			authUser.setPincode(formUser.getPincode());
+		}
+
+		UserDtls updateUserProfile = userService.updateUserProfile(authUser, img);
 		if (ObjectUtils.isEmpty(updateUserProfile)) {
 			session.setAttribute("errorMsg", "Profile not updated");
 		} else {
@@ -188,16 +192,18 @@ public class UserController {
 	}
 
 	@PostMapping("/change-password")
-	public String changePassword(@RequestParam String newPassword, @RequestParam String currentPassword, Principal p,
-			HttpSession session) {
-		UserDtls loggedInUserDetails = getLoggedInUserDetails(p);
+	public String changePassword(@RequestParam String newPassword, @RequestParam String currentPassword,
+			@ModelAttribute("user") UserDtls user, HttpSession session) {
+		if (user == null) {
+			return "redirect:/signin";
+		}
 
-		boolean matches = passwordEncoder.matches(currentPassword, loggedInUserDetails.getPassword());
+		boolean matches = passwordEncoder.matches(currentPassword, user.getPassword());
 
 		if (matches) {
 			String encodePassword = passwordEncoder.encode(newPassword);
-			loggedInUserDetails.setPassword(encodePassword);
-			UserDtls updateUser = userService.updateUser(loggedInUserDetails);
+			user.setPassword(encodePassword);
+			UserDtls updateUser = userService.updateUser(user);
 			if (ObjectUtils.isEmpty(updateUser)) {
 				session.setAttribute("errorMsg", "Password not updated !! Error in server");
 			} else {
