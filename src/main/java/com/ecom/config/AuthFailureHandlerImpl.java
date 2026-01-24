@@ -29,39 +29,35 @@ public class AuthFailureHandlerImpl extends SimpleUrlAuthenticationFailureHandle
 
 	@Override
 	public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
-			AuthenticationException exception) throws IOException, ServletException {
+										AuthenticationException exception) throws IOException, ServletException {
 
 		String email = request.getParameter("username");
-
 		UserDtls userDtls = userRepository.findByEmail(email);
+		String errorMessage = "Invalid Email or Password"; // Default message
 
 		if (userDtls != null) {
-
-			if (userDtls.getIsEnable()) {
-
-				if (userDtls.getAccountNonLocked()) {
-
-					if (userDtls.getFailedAttempt() < AppConstant.ATTEMPT_TIME) {
-						userService.increaseFailedAttempt(userDtls);
-					} else {
-						userService.userAccountLock(userDtls);
-						exception = new LockedException("Your account is locked !! failed attempt 3");
-					}
+			if (!userDtls.getIsEnable()) {
+				errorMessage = "Your account is inactive";
+			} else if (!userDtls.getAccountNonLocked()) {
+				if (userService.unlockAccountTimeExpired(userDtls)) {
+					errorMessage = "Your account is now unlocked. Please try to login again.";
 				} else {
-
-					if (userService.unlockAccountTimeExpired(userDtls)) {
-						exception = new LockedException("Your account is unlocked !! Please try to login");
-					} else {
-						exception = new LockedException("your account is Locked !! Please try after sometimes");
-					}
+					errorMessage = "Account locked. Please try again after some time.";
 				}
-
 			} else {
-				exception = new LockedException("your account is inactive");
+				// Logic for failed attempts
+				if (userDtls.getFailedAttempt() < AppConstant.ATTEMPT_TIME - 1) {
+					userService.increaseFailedAttempt(userDtls);
+					errorMessage = "Invalid credentials. Attempt " + (userDtls.getFailedAttempt() + 1) + " of 3.";
+				} else {
+					userService.userAccountLock(userDtls);
+					errorMessage = "Your account has been locked due to 3 failed attempts.";
+				}
 			}
-		} else {
-			exception = new LockedException("Email & password invalid");
 		}
+
+		// Save the specific error message in the session to display on the login page
+		request.getSession().setAttribute("errorMsg", errorMessage);
 
 		super.setDefaultFailureUrl("/signin?error");
 		super.onAuthenticationFailure(request, response, exception);
